@@ -52,6 +52,7 @@
 #define SGX_AESGCM_IV_SIZE              12
 #define SGX_AESCBC_IV_SIZE              16
 #define SGX_AESGCM_KEY_SIZE             16
+#define SGX_AESGCM_KEY256_SIZE          32
 #define SGX_AESCBC_KEY_SIZE             16
 #define SGX_AESGCM_MAC_SIZE             16
 #define SGX_AESCCM_IV_SIZE              12
@@ -1601,246 +1602,45 @@ extern "C" {
     */
     sgx_status_t SGXAPI sgx_hmac_sm3_close(sgx_hmac_state_handle_t hmac_handle);
 
-    /**
-    * SM2
-    */
-   /** Allocates and initializes ecc context.
-    * The function initializes the context of the elliptic curve cryptosystem over the
-    * prime finite field GF(p).  This function allocates and initializes the ecc context.
-    *      Return: If out of enclave memory, SGX_ERROR_OUT_OF_MEMORY is returned.
-    *              If context creation fails then SGX_ERROR_UNEXPECTED is returned.
-    * Parameters:
-    *   Return: sgx_status_t  - SGX_SUCCESS or failure as defined in sgx_error.h
-    *   Output: sgx_ecc_state_handle_t *p_ecc_handle - Pointer to the handle of the ECC crypto system
-    */
-    sgx_status_t SGXAPI sgx_sm2_open_context(sgx_ecc_state_handle_t* p_ecc_handle);
-
-   /** Cleans up ecc context.
-    *      Return: If context pointer is NULL, SGX_ERROR_INVALID_PARAMETER is returned.
-    * Parameters:
-    *   Return: sgx_status_t  - SGX_SUCCESS or failure as defined in sgx_error.h
-    *   Output: sgx_ecc_state_handle_t ecc_handle - Handle to the ECC crypto system
-    */
-    sgx_status_t SGXAPI sgx_sm2_close_context(sgx_ecc_state_handle_t ecc_handle);
-
-   /** Populates private/public key pair.
-    * NOTE: Caller code allocates memory for Private & Public key pointers to be populated
-    *
-    * The function generates a private key p_private and computes a public key p_public of the
-    * elliptic cryptosystem over a finite field GF(p).
-    *
-    * The private key p_private is a number that lies in the range of [1, n-1] where n is
-    * the order of the elliptic curve base point.
-    *
-    * The public key p_public is an elliptic curve point such that p_public = p_private *G,
-    * where G is the base point of the elliptic curve.
-    *
-    * The context of the point p_public as an elliptic curve point must be created by using
-    * the function sgx_sm2_open_context.
-    *
-    * Return: If context, public key, or private key pointer is NULL,
-    *                            SGX_ERROR_INVALID_PARAMETER is returned.
-    *         If the key creation process fails then SGX_ERROR_UNEXPECTED is returned.
-    * Parameters:
-    *   Return: sgx_status_t  - SGX_SUCCESS or failure as defined in sgx_error.h
-    *   Inputs: sgx_ecc_state_handle_t ecc_handle - Handle to the ECC crypto system
-    *   Outputs: sgx_ec256_private_t *p_private - Pointer to the private key - LITTLE ENDIAN
-    *            sgx_ec256_public_t *p_public - Pointer to the public key - LITTLE ENDIAN
-    */
-    sgx_status_t SGXAPI sgx_sm2_create_key_pair(sgx_ec256_private_t *p_private,
-                                                sgx_ec256_public_t *p_public,
-                                                sgx_ecc_state_handle_t ecc_handle);
-
-
-    /** Checks whether the input point is a valid point on the given elliptic curve.
-     * Parameters:
-     *  Return: sgx_status_t - SGX_SUCCESS or failure as defined sgx_error.h
-     *  Inputs: sgx_ecc_state_handle_t ecc_handle - Handle to ECC crypto system
-     *          sgx_ec256_public_t *p_point - Pointer to perform validity check on - LITTLE ENDIAN
-     *  Output: int *p_valid - Return 0 if the point is an invalid point on ECC curve
+    /*
+     * Declared by Intel SGX SDK 2.31 sgx_tcrypto.h and defined by its
+     * tlibcrypto sources, which this crate builds unchanged. The teaclave
+     * names above (sgx_aes_gcm128_init, sgx_hmac_sha256_*) stay as aliases.
      */
-    sgx_status_t SGXAPI sgx_sm2_check_point(const sgx_ec256_public_t *p_point,
-                                            const sgx_ecc_state_handle_t ecc_handle,
-                                            int *p_valid);
+    sgx_status_t sgx_aes_gcm_encrypt(const uint8_t *p_key,
+                                    uint32_t key_len,
+                                    const uint8_t *p_src,
+                                    uint32_t src_len,
+                                    uint8_t *p_dst,
+                                    uint8_t *p_iv,
+                                    uint32_t iv_len,
+                                    const uint8_t *p_aad,
+                                    uint32_t aad_len,
+                                    sgx_aes_gcm_128bit_tag_t *p_out_mac);
 
+    sgx_status_t sgx_aes_gcm_decrypt(const uint8_t *p_key,
+                                    uint32_t key_len,
+                                    const uint8_t *p_src,
+                                    uint32_t src_len,
+                                    uint8_t *p_dst,
+                                    const uint8_t *p_iv,
+                                    uint32_t iv_len,
+                                    const uint8_t *p_aad,
+                                    uint32_t aad_len,
+                                    const sgx_aes_gcm_128bit_tag_t *p_in_mac);
 
-   /** Computes DH shared key based on own (local) private key and remote public Ga Key.
-    * NOTE: Caller code allocates memory for Shared key pointer to be populated
-    *
-    * The function computes a secret number bnShare, which is a secret key shared between
-    * two participants of the cryptosystem.
-    *
-    * In cryptography, metasyntactic names such as Alice as Bob are normally used as examples
-    * and in discussions and stand for participant A and participant B.
-    *
-    * Both participants (Alice and Bob) use the cryptosystem for receiving a common secret point
-    * on the elliptic curve called a secret key. To receive a secret key, participants apply the
-    * Diffie-Hellman key-agreement scheme involving public key exchange. The value of the secret
-    * key entirely depends on participants.
-    *
-    * According to the scheme, Alice and Bob perform the following operations:
-    * 1. Alice calculates her own public key pubKeyA by using her private key
-    *    privKeyA: pubKeyA = privKeyA *G, where G is the base point of the elliptic curve.
-    * 2. Alice passes the public key to Bob.
-    * 3. Bob calculates his own public key pubKeyB by using his private key
-    *    privKeyB: pubKeyB = privKeyB *G, where G is a base point of the elliptic curve.
-    * 4. Bob passes the public key to Alice.
-    * 5. Alice gets Bob's public key and calculates the secret point shareA. When calculating,
-    *    she uses her own private key and Bob's public key and applies the following formula:
-    *    shareA = privKeyA *pubKeyB = privKeyA *privKeyB *G.
-    * 6. Bob gets Alice's public key and calculates the secret point shareB. When calculating,
-    *    he uses his own private key and Alice's public key and applies the following formula:
-    *    shareB = privKeyB *pubKeyA = privKeyB *privKeyA *G.
-    *
-    * Because the following equation is true privKeyA *privKeyB *G = privKeyB *privKeyA *G,
-    * the result of both calculations is the same, that is, the equation shareA = shareB is true.
-    * The secret point serves as a secret key.
-    *
-    * Shared secret bnShare is an x-coordinate of the secret point on the elliptic curve. The elliptic
-    * curve domain parameters must be hitherto defined by the function: sgx_sm2_open_context.
-    *
-    * Return: If context, public key, private key, or shared key pointer is NULL,
-    *                            SGX_ERROR_INVALID_PARAMETER is returned.
-    *         If the remote public key is not a valid point on the elliptic curve,
-    *                            SGX_ERROR_INVALID_PARAMETER is returned.
-    *         If the key creation process fails then SGX_ERROR_UNEXPECTED is returned.
-    *
-    * Parameters:
-    *   Return: sgx_status_t - SGX_SUCCESS or failure as defined in sgx_error.h
-    *   Inputs: sgx_ecc_state_handle_t ecc_handle - Handle to the ECC crypto system
-    *           sgx_ec256_private_t *p_private_b - Pointer to the local private key - LITTLE ENDIAN
-    *           sgx_ec256_public_t *p_public_ga - Pointer to the remote public key - LITTLE ENDIAN
-    *   Output: sgx_ec256_dh_shared_t *p_shared_key - Pointer to the shared DH key - LITTLE ENDIAN
-    */
-    sgx_status_t SGXAPI sgx_sm2_compute_shared_dhkey(const sgx_ec256_private_t *p_private_b,
-                                                    const sgx_ec256_public_t *p_public_ga,
-                                                    sgx_ec256_dh_shared_t *p_shared_key,
-                                                    sgx_ecc_state_handle_t ecc_handle);
+    sgx_status_t sgx_aes_gcm128_enc_init(
+        const uint8_t *p_key,
+        const uint8_t *p_iv,
+        uint32_t iv_len,
+        const uint8_t *p_aad,
+        uint32_t aad_len,
+        sgx_aes_state_handle_t *aes_gcm_state);
 
-    /** Generates an SM2 private key based on input random seed.
-    *
-    * Parameters:
-    *   Return: sgx_status_t - SGX_SUCCESS or failure as defined in sgx_error.h
-    *   Inputs: hash_drg - Pointer to the input random seed.
-    *           hash_drg_len - Length of the input random seed.
-    *           sgx_sm2_order - Pointer to the buffer for n-1 where n is order of the ECC group used.
-    *           sgx_sm2_order_len - Length for the buffer for nistp256.
-    *   Output: out_key - Pointer to the generated SM2 private key - BIG ENDIAN
-    *           out_key_len - Length of the prepared buffer for SM2 private key.
-    *
-    */
-    sgx_status_t SGXAPI sgx_calculate_sm2_priv_key(const unsigned char* hash_drg, int hash_drg_len,
-        const unsigned char* sgx_sm2_order, int sgx_sm2_order_len,
-        unsigned char* out_key, int out_key_len);
-
-    /** Generates an ECC public key based on a given ECC private key.
-    *
-    * Parameters:
-    *   Return: sgx_status_t - SGX_SUCCESS or failure as defined in sgx_error.h
-    *   Input: p_att_priv_key - Input private key
-    *   Output: p_att_pub_key - Output public key - LITTLE ENDIAN
-    *
-    */
-    sgx_status_t SGXAPI sgx_sm2_calculate_pub_from_priv(const sgx_ec256_private_t *p_att_priv_key,
-        sgx_ec256_public_t  *p_att_pub_key);
-
-    /** Computes signature for data based on private key.
-    *
-    * A message digest is a fixed size number derived from the original message with
-    * an applied hash function over the binary code of the message. (SM3 in this case)
-    * The signer's private key and the message digest are used to create a signature.
-    *
-    * A digital signature over a message consists of a pair of large numbers, 256-bits each,
-    * which the given function computes.
-    *
-    * The scheme used for computing a digital signature is of the sm2 scheme.
-    *
-    * The keys can be generated and set up by the function: sgx_ecc256_create_key_pair.
-    *
-    * The elliptic curve domain parameters must be created by function:
-    *     sgx_sm2_open_context
-    *
-    * Return: If context, private key, signature or data pointer is NULL,
-    *                       SGX_ERROR_INVALID_PARAMETER is returned.
-    *         If the signature creation process fails then SGX_ERROR_UNEXPECTED is returned.
-    *
-    * Parameters:
-    *   Return: sgx_status_t - SGX_SUCCESS or failure as defined in sgx_error.h
-    *   Inputs: sgx_ecc_state_handle_t ecc_handle - Handle to the ECC crypto system
-    *           sgx_ec256_private_t *p_private - Pointer to the private key - LITTLE ENDIAN
-    *           uint8_t *p_data - Pointer to the data to be signed
-    *           uint32_t data_size - Size of the data to be signed
-    *   Output: ec256_signature_t *p_signature - Pointer to the signature - LITTLE ENDIAN
-    */
-    sgx_status_t SGXAPI sgx_sm2_sign(const uint8_t *p_data,
-                                    uint32_t data_size,
-                                    const sgx_ec256_private_t *p_private,
-                                    sgx_ec256_signature_t *p_signature,
-                                    sgx_ecc_state_handle_t ecc_handle);
-
-   /** Verifies the signature for the given data based on the public key.
-    * This API verifies the hash of input data `verify(SM3(p_data))`. First it'll calculate SHA256 hash for given data
-    * and then verify the signature for this hash.
-    *
-    * A digital signature over a message consists of a pair of large numbers, 256-bits each,
-    * which could be created by function: sgx_sm2_sign. The scheme used for computing a
-    * digital signature is of the ECDSA scheme, an elliptic curve of the DSA scheme.
-    *
-    * The typical result of the digital signature verification is one of the two values:
-    *     SGX_Generic_ECValid - Digital signature is valid
-    *     SGX_Generic_ECInvalidSignature -  Digital signature is not valid
-    *
-    * The elliptic curve domain parameters must be created by function:
-    *     sgx_sm2_open_context
-    *
-    * Return: If context, public key, signature, result or data pointer is NULL,
-    *                    SGX_ERROR_INVALID_PARAMETER is returned.
-    *         If the verification process fails then SGX_ERROR_UNEXPECTED is returned.
-    * Parameters:
-    *   Return: sgx_status_t  - SGX_SUCCESS or failure as defined in sgx_error.h
-    *   Inputs: sgx_ecc_state_handle_t ecc_handle - Handle to the ECC crypto system
-    *           sgx_ec256_public_t *p_public - Pointer to the public key
-    *           uint8_t *p_data - Pointer to the data to be verified
-    *           uint32_t data_size - Size of the data to be verified
-    *           sgx_ec256_signature_t *p_signature - Pointer to the signature
-    *   Output: uint8_t *p_result - Pointer to the result of verification check
-    */
-    sgx_status_t SGXAPI sgx_sm2_verify(const uint8_t *p_data,
-                                    uint32_t data_size,
-                                    const sgx_ec256_public_t *p_public,
-                                    const sgx_ec256_signature_t *p_signature,
-                                    uint8_t *p_result,
-                                    sgx_ecc_state_handle_t ecc_handle);
-
-   /** Directly verify the signature for the given data based on the public key. (Without calculating data's hash) see sgx_ecdsa_verify.
-    *
-    * A digital signature over a message consists of a pair of large numbers, 256-bits each,
-    * which could be created by function: sgx_ecdsa_sign. The scheme used for computing a
-    * digital signature is of the sm2 scheme.
-    *
-    * The typical result of the digital signature verification is one of the two values:
-    *     SGX_Generic_ECValid - Digital signature is valid
-    *     SGX_Generic_ECInvalidSignature -  Digital signature is not valid
-    *
-    * The elliptic curve domain parameters must be created by function:
-    *     sgx_sm2_open_context
-    *
-    * Return: If context, public key, signature, result or data pointer is NULL,
-    *                    SGX_ERROR_INVALID_PARAMETER is returned.
-    *         If the verification process fails then SGX_ERROR_UNEXPECTED is returned.
-    * Parameters:
-    *   Return: sgx_status_t  - SGX_SUCCESS or failure as defined in sgx_error.h
-    *   Inputs: sgx_ecc_state_handle_t ecc_handle - Handle to the ECC crypto system
-    *           sgx_ec256_public_t *p_public - Pointer to the public key
-    *           uint8_t *p_data - Pointer to the data to be verified
-    *           sgx_ec256_signature_t *p_signature - Pointer to the signature
-    *   Output: uint8_t *p_result - Pointer to the result of verification check
-    */
-    sgx_status_t SGXAPI sgx_sm2_verify_hash(const uint8_t *hash,
-                                            const sgx_ec256_public_t *p_public,
-                                            const sgx_ec256_signature_t *p_signature,
-                                            uint8_t *p_result,
-                                            sgx_ecc_state_handle_t ecc_handle);
+    sgx_status_t SGXAPI sgx_hmac256_init(const unsigned char *p_key, int key_len, sgx_hmac_state_handle_t *p_hmac_handle);
+    sgx_status_t SGXAPI sgx_hmac256_update(const uint8_t *p_src, int src_len, sgx_hmac_state_handle_t hmac_handle);
+    sgx_status_t SGXAPI sgx_hmac256_final(unsigned char *p_hash, int hash_len, sgx_hmac_state_handle_t hmac_handle);
+    sgx_status_t SGXAPI sgx_hmac256_close(sgx_hmac_state_handle_t hmac_handle);
 
 #ifdef __cplusplus
 }

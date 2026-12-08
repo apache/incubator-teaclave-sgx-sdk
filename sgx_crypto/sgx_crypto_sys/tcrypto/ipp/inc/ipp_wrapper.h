@@ -77,17 +77,18 @@
 #define MAX_IPP_BN_LENGTH 2048
 #endif //MAX_IPP_BN_LENGTH
 
+typedef struct _ipp_ec_state_handles_t
+{
+    IppsGFpState *p_gfp_state;
+    IppsGFpECState *p_ec_state;
+} ipp_ec_state_handles_t;
+
 #define sgx_create_rsa_pub_key sgx_create_rsa_pub1_key
 
 IppStatus sgx_ipp_newBN(const Ipp32u *p_data, int size_in_bytes, IppsBigNumState **p_new_BN);
 void sgx_ipp_secure_free_BN(IppsBigNumState *pBN, int size_in_bytes);
 IppStatus IPP_STDCALL sgx_ipp_DRNGen(Ipp32u* pRandBNU, int nBits, void* pCtx);
 IppStatus sgx_ipp_newPrimeGen(int nMaxBits, IppsPrimeState ** pPrimeG);
-
-#ifdef _UCRYPTO_
-int memset_s(void *s, size_t smax, int c, size_t n);
-int consttime_memequal(const void *b1, const void *b2, size_t len);
-#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -107,5 +108,10 @@ static inline IppStatus check_copy_size(size_t target_size, size_t source_size)
         return ippStsSizeErr;
     return ippStsNoErr;
 }
+
+#ifdef _UCRYPTO_
+int memset_s(void *s, size_t smax, int c, size_t n);
+int consttime_memequal(const void *b1, const void *b2, size_t len);
+#endif
 
 #endif

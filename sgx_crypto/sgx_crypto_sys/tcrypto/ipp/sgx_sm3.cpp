@@ -45,19 +45,19 @@
 sgx_status_t sgx_sm3_init(sgx_sm3_state_handle_t* p_sm3_handle)
 {
     IppStatus ipp_ret = ippStsNoErr;
-    IppsSM3State* p_sm3_state = NULL;
+    IppsHashState_rmf* p_sm3_state = NULL;
 
     if (p_sm3_handle == NULL)
         return SGX_ERROR_INVALID_PARAMETER;
 
     int ctx_size = 0;
-    ipp_ret = ippsSM3GetSize(&ctx_size);
+    ipp_ret = ippsHashGetSize_rmf(&ctx_size);
     if (ipp_ret != ippStsNoErr)
         return SGX_ERROR_UNEXPECTED;
-    p_sm3_state = (IppsSM3State*)(malloc(ctx_size));
+    p_sm3_state = (IppsHashState_rmf*)(malloc(ctx_size));
     if (p_sm3_state == NULL)
         return SGX_ERROR_OUT_OF_MEMORY;
-    ipp_ret = ippsSM3Init(p_sm3_state);
+    ipp_ret = ippsHashInit_rmf(p_sm3_state, ippsHashMethod_SM3());
     if (ipp_ret != ippStsNoErr)
     {
         SAFE_FREE(p_sm3_state);
@@ -87,7 +87,7 @@ sgx_status_t sgx_sm3_update(const uint8_t *p_src, uint32_t src_len, sgx_sm3_stat
         return SGX_ERROR_INVALID_PARAMETER;
     }
     IppStatus ipp_ret = ippStsNoErr;
-    ipp_ret = ippsSM3Update(p_src, src_len, (IppsSM3State*)sm3_handle);
+    ipp_ret = ippsHashUpdate_rmf(p_src, src_len, (IppsHashState_rmf*)sm3_handle);
     switch (ipp_ret)
     {
     case ippStsNoErr: return SGX_SUCCESS;
@@ -109,7 +109,7 @@ sgx_status_t sgx_sm3_get_hash(sgx_sm3_state_handle_t sm3_handle, sgx_sm3_hash_t 
         return SGX_ERROR_INVALID_PARAMETER;
     }
     IppStatus ipp_ret = ippStsNoErr;
-    ipp_ret = ippsSM3GetTag((Ipp8u*)p_hash, SGX_SM3_HASH_SIZE, (IppsSM3State*)sm3_handle);
+    ipp_ret = ippsHashGetTag_rmf((Ipp8u*)p_hash, SGX_SM3_HASH_SIZE, (IppsHashState_rmf*)sm3_handle);
     switch (ipp_ret)
     {
     case ippStsNoErr: return SGX_SUCCESS;

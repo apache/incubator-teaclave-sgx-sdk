@@ -31,14 +31,13 @@
 
 include ../../../buildenv.mk
 
-USE_OPTLIBS ?= $(USE_OPT_LIBS)
 OUT_DIR 	?= ./out
 
 SGX_COMMON_FLAGS := -O2 -D_FORTIFY_SOURCE=2 -UDEBUG -DNDEBUG
-CFLAGS   += $(SGX_COMMON_FLAGS) $(ENCLAVE_CFLAGS) -D_TLIBC_GNU_
+CFLAGS   += $(SGX_COMMON_FLAGS) $(ENCLAVE_CFLAGS) -Werror=format-security -D_TLIBC_GNU_
 ASFLAGS  := $(CFLAGS)
 CFLAGS   += -std=c99
-CXXFLAGS += $(SGX_COMMON_FLAGS) $(ENCLAVE_CXXFLAGS) -fno-exceptions -fno-rtti
+CXXFLAGS += $(SGX_COMMON_FLAGS) $(ENCLAVE_CXXFLAGS) -fno-exceptions -fno-rtti -Werror=format-security
 
 CPPFLAGS += -I.                          \
             -I$(COMMON_DIR)/inc          \
@@ -47,26 +46,12 @@ CPPFLAGS += -I.                          \
             -I./string/asm               \
             -I./gdtoa
 
-EXTERNAL_DIR := $(OPT_LIBS_PATH)/optimized_libs/external
-LIBM_PATH    := $(EXTERNAL_DIR)/libm/Libm_ct_Linux
-LIBIRC_PATH  := $(EXTERNAL_DIR)/libirc/efi2
-SVML_PATH    := $(EXTERNAL_DIR)/libm/SVML_Intel64_Linux
-
-ifeq ($(USE_OPTLIBS), 1)
-CFLAGS += -D_TLIBC_USE_INTEL_FAST_STRING_
-CXXFLAGS += -D_TLIBC_USE_INTEL_FAST_STRING_
-endif
-
-ifeq ($(USE_OPTLIBS), 0)
+# As Intel SGX SDK 2.30+: only the open-source string/math sources are built.
+# The prebuilt optimized Intel libirc / libimf / libsvml (USE_OPT_LIBS=1 here,
+# _TLIBC_USE_INTEL_FAST_STRING_, math/opt/) were removed by Intel after 2.29.
 LIBC_C_SRCS := $(wildcard gen/*.c gdtoa/*.c locale/*.c math/*.c stdlib/*.c string/*.c stdio/*.c time/*.c)
 LIBC_CPP_SRCS := $(wildcard gen/*.cpp)
 LIBC_ASM_SRCS := $(wildcard gen/*.S math/*.S string/asm/*.S)
-else
-C_SRCS := $(wildcard gen/*.c gdtoa/*.c locale/*.c math/opt/*.c stdlib/*.c string/*.c stdio/*.c time/*.c)
-LIBC_C_SRCS := $(filter-out $(wildcard gen/fpclassify*.c gen/isfinite*.c gen/isinf*.c gen/isnan*.c gen/isnormal*.c gen/signbit*.c), $(C_SRCS))
-LIBC_CPP_SRCS := $(wildcard gen/*.cpp)
-LIBC_ASM_SRCS := $(wildcard gen/*.S string/asm/*.S)
-endif
 
 LIBC_OBJS := $(LIBC_C_SRCS:.c=.o)
 LIBC_OBJS += $(LIBC_CPP_SRCS:.cpp=.o)
@@ -78,32 +63,13 @@ TLIBC_NAME := libtlibc.a
 BUILD_DIR := build_dir
 LIBC_NAME := $(OUT_DIR)/$(TLIBC_NAME)
 
-# SDK requires prebuilt opt libraries.
-CHECK_OPT :=
-ifeq ($(USE_OPTLIBS), 1)
-ifeq ("$(wildcard $(EXTERNAL_DIR)/libm)", "")
-CHECK_OPT := opt_check_failed
-endif
-ifeq ("$(wildcard $(EXTERNAL_DIR)/libirc)", "")
-CHECK_OPT := opt_check_failed
-endif
-endif
-
 .NOTPARALLEL:
 
 .PHONY: all
-all: $(CHECK_OPT) $(BUILD_DIR) $(LIBC_NAME)
+all: $(BUILD_DIR) $(LIBC_NAME)
 
 $(LIBC_NAME): $(LIBC_OBJS)
 	$(AR) rcs $@ $^
-ifeq ($(USE_OPTLIBS), 1)
-	$(RM) -f $(OUT_DIR)/libirc/* && cd $(OUT_DIR)/libirc && $(AR) x $(LIBIRC_PATH)/libirc.a
-	$(RM) -f $(OUT_DIR)/libimf/* && cd $(OUT_DIR)/libimf && $(AR) x $(LIBM_PATH)/libimf.a
-	$(RM) -f $(OUT_DIR)/libsvml/* && cd $(OUT_DIR)/libsvml && $(AR) x $(SVML_PATH)/libsvml.a
-	@cd $(OUT_DIR) && $(AR) qD $(TLIBC_NAME) libirc/*.o
-	@cd $(OUT_DIR) && $(AR) qD $(TLIBC_NAME) libimf/*.o
-	@cd $(OUT_DIR) && $(AR) qD $(TLIBC_NAME) libsvml/*.o
-endif
 
 $(OUT_DIR)/string/consttime_memequal.o: string/consttime_memequal.c
 	$(CC)  $(filter-out -O2,$(CFLAGS)) -O1 $(CPPFLAGS) -c $< -o $@
@@ -129,18 +95,6 @@ $(BUILD_DIR):
 	@$(MKDIR) $(OUT_DIR)/string/asm
 	@$(MKDIR) $(OUT_DIR)/stdio
 	@$(MKDIR) $(OUT_DIR)/time
-ifeq ($(USE_OPTLIBS), 1)
-	@$(MKDIR) $(OUT_DIR)/math/opt
-	@$(MKDIR) $(OUT_DIR)/libirc
-	@$(MKDIR) $(OUT_DIR)/libimf
-	@$(MKDIR) $(OUT_DIR)/libsvml
-endif
-
-.PHONY: opt_check_failed
-opt_check_failed:
-	@echo "ERROR: Please run 'download_prebuilt.sh' to download the prebuilt optimized libraries before compiling."
-	@echo "Exiting......"
-	@exit 1
 
 .PHONY: clean
 clean:

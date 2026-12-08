@@ -579,67 +579,6 @@ mod bindings {
         ) -> SgxStatus;
 
         pub fn sgx_hmac_sm3_close(hmac_handle: HMacHandle) -> SgxStatus;
-
-        pub fn sgx_sm2_open_context(p_ecc_handle: *mut EccHandle) -> SgxStatus;
-        pub fn sgx_sm2_close_context(ecc_handle: EccHandle) -> SgxStatus;
-
-        pub fn sgx_sm2_create_key_pair(
-            p_private: *mut Ec256PrivateKey,
-            p_public: *mut Ec256PublicKey,
-            ecc_handle: EccHandle,
-        ) -> SgxStatus;
-
-        pub fn sgx_sm2_check_point(
-            p_point: *const Ec256PublicKey,
-            ecc_handle: EccHandle,
-            p_valid: *mut i32,
-        ) -> SgxStatus;
-
-        pub fn sgx_sm2_compute_shared_dhkey(
-            p_private_b: *const Ec256PrivateKey,
-            p_public_ga: *const Ec256PublicKey,
-            p_shared_key: *mut Ec256SharedKey,
-            ecc_handle: EccHandle,
-        ) -> SgxStatus;
-
-        pub fn sgx_sm2_sign(
-            p_data: *const u8,
-            data_size: u32,
-            p_private: *const Ec256PrivateKey,
-            p_signature: *mut Ec256Signature,
-            ecc_handle: EccHandle,
-        ) -> SgxStatus;
-
-        pub fn sgx_sm2_verify(
-            p_data: *const u8,
-            data_size: u32,
-            p_public: *const Ec256PublicKey,
-            p_signature: *const Ec256Signature,
-            p_result: *mut u8,
-            ecc_handle: EccHandle,
-        ) -> SgxStatus;
-
-        pub fn sgx_sm2_verify_hash(
-            hash: *const u8,
-            p_public: *const Ec256PublicKey,
-            p_signature: *const Ec256Signature,
-            p_result: *mut u8,
-            ecc_handle: EccHandle,
-        ) -> SgxStatus;
-
-        pub fn sgx_calculate_sm2_priv_key(
-            hash_drg: *const u8,
-            hash_drg_len: i32,
-            sgx_sm2_order: *const u8,
-            sgx_sm2_order_len: i32,
-            out_key: *mut u8,
-            out_key_len: i32,
-        ) -> SgxStatus;
-
-        pub fn sgx_sm2_calculate_pub_from_priv(
-            p_att_priv_key: *const Ec256PrivateKey,
-            p_att_pub_key: *mut Ec256PublicKey,
-        ) -> SgxStatus;
     }
 }
 

@@ -20,9 +20,12 @@
 set -e
 
 # change this on every release
-optlibs_name=optimized_libs_2.17.tar.gz
-checksum_file_name=SHA256SUM_prebuilt_2.17.cfg
-server_url_path=https://download.01.org/intel-sgx/sgx-linux/2.17
+optlibs_name=optimized_libs_2.31.tar.gz
+checksum_file_name=SHA256SUM_prebuilt_2.31.cfg
+server_url_path=https://download.01.org/intel-sgx/sgx-linux/2.31
+# Pinned as well: the checksum file comes from the same server as the
+# tarball, and libippcp.a is linked into the enclave (part of MRENCLAVE).
+optlibs_sha256=0220d5acf30be55bb1ea2ebad7e28d128015a8cdcf89bba6e5cd8c98f3db616d
 
 # unlikely to change unless opt lib structure changes
 top_dir=$(dirname "$(realpath "$0")")
@@ -50,6 +53,9 @@ pushd "$out_dir"
 
 grep $optlibs_name $checksum_file_name | sha256sum -c || \
 (echo "Checksum verification failure"; exit 1)
+
+echo "$optlibs_sha256  $optlibs_name" | sha256sum -c || \
+(echo "Pinned checksum mismatch for $optlibs_name"; exit 1)
 
 tar -zxf $optlibs_name && \
 rm -f $optlibs_name $checksum_file_name

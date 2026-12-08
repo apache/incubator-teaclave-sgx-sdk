@@ -186,3 +186,4 @@ extern "C" sgx_status_t init_ipp_cpuid(uint64_t cpu_feature_indicator)
     }
     return SGX_SUCCESS;
 }
+

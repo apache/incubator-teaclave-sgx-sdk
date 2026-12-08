@@ -46,10 +46,6 @@ typedef	long word;		/* "word" used for optimal copy speed */
 #define	wsize	sizeof(word)
 #define	wmask	(wsize - 1)
 
-#ifdef _TLIBC_USE_INTEL_FAST_STRING_
-extern uint64_t __intel_cpu_feature_indicator;
-extern void *_intel_fast_memcpy(void *, void *, size_t);
-#endif
 
 /*
  * Copy a block of memory, not handling overlap.
@@ -110,12 +106,13 @@ void* memcpy_verw(void *dst0, const void *src0, size_t len)
     }
 
     while (len >= 8) {
-        if((unsigned long long)dst%8 == 0) {
+        if(((unsigned long long)dst%8 == 0) && ((unsigned long long)src%8 == 0)) {
             // 8-byte-aligned - don't need <VERW><MFENCE LFENCE> bracketing
-            __memcpy_8a(dst, src);
-            src += 8;
-            dst += 8;
-            len -= 8;
+            size_t len0 = len - len%8;
+            memcpy_nochecks(dst, src, len0);
+            src += len0;
+            dst += len0;
+            len -= len0;
         }
         else{
             // not 8-byte-aligned - need <VERW><MFENCE LFENCE> bracketing
@@ -127,9 +124,9 @@ void* memcpy_verw(void *dst0, const void *src0, size_t len)
     }
     // less than 8 bytes left - need <VERW> <MFENCE LFENCE> bracketing
     for (unsigned i = 0; i < len; i++) {
-            __memcpy_verw(dst, src);
-            src++;
-            dst++;
+        __memcpy_verw(dst, src);
+        src++;
+        dst++;
     }
     return dst0;
 }
@@ -137,14 +134,7 @@ void* memcpy_verw(void *dst0, const void *src0, size_t len)
 void *
 memcpy_nochecks(void *dst0, const void *src0, size_t length)
 {
-#ifdef _TLIBC_USE_INTEL_FAST_STRING_
-	if (__intel_cpu_feature_indicator)
- 		return _intel_fast_memcpy(dst0, (void*)src0, length);
-	else
-		return __memcpy(dst0, src0, length);
-#else
 	return __memcpy(dst0, src0, length);
-#endif
 }
 
 
@@ -152,27 +142,35 @@ memcpy_nochecks(void *dst0, const void *src0, size_t length)
 static void
 copy_external_memory(void* dst, const void* src, size_t count, bool is_dst_external)
 {
-    unsigned char tmp_buf[16]={0};
+    char tmp_buf[16]={0};
     unsigned int off_src = (unsigned long long)src%8;
+    char* src_buf = NULL;
     if(count == 0)
     {
         return;
     }
-    
-    //if src is 8-byte-aligned, copy 8 bytes from outside the enclave to the buffer
-    //if src is not 8-byte-aligned and off_src + count > 8, copy 16 bytes from outside the enclave to the buffer
-    __memcpy_8a(tmp_buf, src - off_src);
-    if(off_src != 0 && off_src + count > 8)
+    //if external src is not 8-byte-aligned or count != 8
+    if(off_src != 0 || count != 8)
     {
-        __memcpy_8a(tmp_buf + 8, src - off_src + 8);
-    }
-    if(is_dst_external)
-    {
-        memcpy_verw(dst, tmp_buf + off_src, count);
+        //if external src is not 8-byte-aligned, need to copy from src-off_src to a tmp_buf inside the enclave
+        __memcpy_8a(tmp_buf, src - off_src);
+        if(off_src != 0 && off_src + count > 8)
+        {
+            __memcpy_8a(tmp_buf + 8, src - off_src + 8);
+        }
+        src_buf = tmp_buf + off_src;
     }
     else
     {
-        memcpy_nochecks(dst, tmp_buf + off_src, count);
+        src_buf = (char*)src;
+    }
+    if(is_dst_external)
+    {
+        memcpy_verw(dst, src_buf, count);
+    }
+    else
+    {
+        memcpy_nochecks(dst, src_buf, count);
     }
     return;
 }
@@ -185,13 +183,30 @@ memcpy(void *dst0, const void *src0, size_t length)
         return dst0;
     }
 
-    bool is_src_external = !sgx_is_within_enclave(src0, length);
-    bool is_dst_external = !sgx_is_within_enclave(dst0, length);
+    bool is_src_inside  = sgx_is_within_enclave(src0, length);
+    bool is_src_outside = sgx_is_outside_enclave(src0, length);
+    bool is_dst_inside  = sgx_is_within_enclave(dst0, length);
+    bool is_dst_outside = sgx_is_outside_enclave(dst0, length);
 
-    //src is inside the enclave
-    if(!is_src_external)
+    // Require each operand to be classified as exactly one of {wholly inside,
+    // wholly outside} the enclave. Abort on any non-classifiable range (i.e., not
+    // wholly inside or wholly outside), such as a buffer straddling the enclave
+    // boundary, a wraparound/overflowed range (start+size overflow), or the
+    // inconsistent case where the SDK reports a range as both. Copying a
+    // non-classifiable range could leak enclave secrets to host memory or let the
+    // host inject bytes across the boundary, so we fail closed. abort() is the
+    // intentional response here: memcpy() has no error return, and silently
+    // refusing the copy would mask a memory-safety violation rather than stop it.
+    if ((is_src_inside == is_src_outside) || (is_dst_inside == is_dst_outside))
     {
-        if(is_dst_external)
+        abort();
+    }
+
+    //src is inside the enclave (the abort above guarantees exactly one of inside/
+    //outside is true for each operand, so is_src_inside implies !is_src_outside)
+    if(is_src_inside)
+    {
+        if(is_dst_outside)
         {
             return memcpy_verw(dst0, src0, length);
         }
@@ -202,19 +217,31 @@ memcpy(void *dst0, const void *src0, size_t length)
     }
 
     //src is outside the enclave
-    unsigned int len = 0;
+    size_t len = 0;
     char* dst = dst0;
     const char *src = (const char *)src0;
     while(length >= 8)
     {
-        len = 8 - (unsigned long long)dst%8;
-        copy_external_memory(dst, src, len, is_dst_external);
-        src += len;
-        dst += len;
-        length -= len;
+        //if dst and src are both 8-byte-aligned, direct call memcpy_nochecks
+        if(((unsigned long long)dst%8 == 0) && ((unsigned long long)src%8 == 0))
+        {
+            len = length - length%8;
+            memcpy_nochecks(dst, src, len);
+            src += len;
+            dst += len;
+            length -= len;
+        }
+        else
+        {
+            len = 8 - (unsigned long long)dst%8;
+            copy_external_memory(dst, src, len, is_dst_outside);
+            src += len;
+            dst += len;
+            length -= len;
+        }
     }
     //less than 8 bytes left
-    copy_external_memory(dst, src, length, is_dst_external);
+    copy_external_memory(dst, src, length, is_dst_outside);
 
     return dst0;
 }
