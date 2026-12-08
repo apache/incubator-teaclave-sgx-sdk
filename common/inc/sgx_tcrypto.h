@@ -52,6 +52,7 @@
 #define SGX_AESGCM_IV_SIZE              12
 #define SGX_AESCBC_IV_SIZE              16
 #define SGX_AESGCM_KEY_SIZE             16
+#define SGX_AESGCM_KEY256_SIZE          32
 #define SGX_AESCBC_KEY_SIZE             16
 #define SGX_AESGCM_MAC_SIZE             16
 #define SGX_AESCCM_IV_SIZE              12
@@ -1600,6 +1601,46 @@ extern "C" {
     *   Input:  sgx_hmac_state_handle_t hmac_handle  - Handle to the HMAC state
     */
     sgx_status_t SGXAPI sgx_hmac_sm3_close(sgx_hmac_state_handle_t hmac_handle);
+
+    /*
+     * Declared by Intel SGX SDK 2.31 sgx_tcrypto.h and defined by its
+     * tlibcrypto sources, which this crate builds unchanged. The teaclave
+     * names above (sgx_aes_gcm128_init, sgx_hmac_sha256_*) stay as aliases.
+     */
+    sgx_status_t sgx_aes_gcm_encrypt(const uint8_t *p_key,
+                                    uint32_t key_len,
+                                    const uint8_t *p_src,
+                                    uint32_t src_len,
+                                    uint8_t *p_dst,
+                                    uint8_t *p_iv,
+                                    uint32_t iv_len,
+                                    const uint8_t *p_aad,
+                                    uint32_t aad_len,
+                                    sgx_aes_gcm_128bit_tag_t *p_out_mac);
+
+    sgx_status_t sgx_aes_gcm_decrypt(const uint8_t *p_key,
+                                    uint32_t key_len,
+                                    const uint8_t *p_src,
+                                    uint32_t src_len,
+                                    uint8_t *p_dst,
+                                    const uint8_t *p_iv,
+                                    uint32_t iv_len,
+                                    const uint8_t *p_aad,
+                                    uint32_t aad_len,
+                                    const sgx_aes_gcm_128bit_tag_t *p_in_mac);
+
+    sgx_status_t sgx_aes_gcm128_enc_init(
+        const uint8_t *p_key,
+        const uint8_t *p_iv,
+        uint32_t iv_len,
+        const uint8_t *p_aad,
+        uint32_t aad_len,
+        sgx_aes_state_handle_t *aes_gcm_state);
+
+    sgx_status_t SGXAPI sgx_hmac256_init(const unsigned char *p_key, int key_len, sgx_hmac_state_handle_t *p_hmac_handle);
+    sgx_status_t SGXAPI sgx_hmac256_update(const uint8_t *p_src, int src_len, sgx_hmac_state_handle_t hmac_handle);
+    sgx_status_t SGXAPI sgx_hmac256_final(unsigned char *p_hash, int hash_len, sgx_hmac_state_handle_t hmac_handle);
+    sgx_status_t SGXAPI sgx_hmac256_close(sgx_hmac_state_handle_t hmac_handle);
 
 #ifdef __cplusplus
 }

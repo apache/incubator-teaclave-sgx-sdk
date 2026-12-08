@@ -20,9 +20,9 @@
 set -e
 
 # change this on every release
-optlibs_name=optimized_libs_2.20.tar.gz
-checksum_file_name=SHA256SUM_prebuilt_2.20.cfg
-server_url_path=https://download.01.org/intel-sgx/sgx-linux/2.20
+optlibs_name=optimized_libs_2.31.tar.gz
+checksum_file_name=SHA256SUM_prebuilt_2.31.cfg
+server_url_path=https://download.01.org/intel-sgx/sgx-linux/2.31
 
 # unlikely to change unless opt lib structure changes
 top_dir=$(dirname "$(realpath "$0")")

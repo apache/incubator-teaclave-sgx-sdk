@@ -52,7 +52,7 @@ sgx_status_t sgx_sm3_msg(const uint8_t *p_src, uint32_t src_len, sgx_sm3_hash_t 
     }
 
     IppStatus ipp_ret = ippStsNoErr;
-    ipp_ret = ippsSM3MessageDigest((const Ipp8u *) p_src, src_len, (Ipp8u *)p_hash);
+    ipp_ret = ippsHashMessage_rmf((const Ipp8u *) p_src, src_len, (Ipp8u *)p_hash, ippsHashMethod_SM3());
     switch (ipp_ret)
     {
     case ippStsNoErr: return SGX_SUCCESS;
